@@ -1,0 +1,440 @@
+I need complete, production-ready code to add 4 AI features to my Campus Coin app.
+
+═══════════════════════════════════════════════════════════════
+
+📋 MY APP DETAILS:
+
+TECH STACK:
+- Frontend: React 18 + TypeScript + Vite + Tailwind CSS
+- Backend: Express.js + TypeScript + Drizzle ORM
+- Database: PostgreSQL (Neon)
+- Currently deployed and working
+
+FOLDER STRUCTURE:
+campus-coin-app/
+├── client/
+│   ├── src/
+│   │   ├── components/
+│   │   ├── pages/
+│   │   ├── lib/
+│   │   └── main.tsx
+│   └── package.json
+├── server/
+│   ├── routes.ts
+│   ├── db/
+│   │   ├── schema.ts
+│   │   └── index.ts
+│   └── index.ts
+└── db/ (Drizzle config)
+
+DATABASE SCHEMA:
+```typescript
+// users table
+export const users = pgTable("users", {
+  id: serial("id").primaryKey(),
+  userCode: text("user_code").notNull().unique(),
+  username: text("username").unique().notNull(),
+  password: text("password").notNull(),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  role: text("role").notNull(), // 'student' | 'vendor' | 'admin'
+  balance: integer("balance").default(0).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+// transactions table
+export const transactions = pgTable("transactions", {
+  id: serial("id").primaryKey(),
+  studentId: integer("student_id").references(() => users.id).notNull(),
+  vendorId: integer("vendor_id").references(() => users.id).notNull(),
+  productName: text("product_name").notNull(),
+  amount: integer("amount").notNull(),
+  status: text("status").notNull(), // 'pending' | 'approved' | 'rejected'
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+```
+
+EXISTING API ENDPOINTS:
+- POST /api/auth/login
+- POST /api/auth/register
+- GET /api/user/profile
+- GET /api/transactions (gets user's transactions)
+- POST /api/transactions/request (vendor creates payment request)
+- POST /api/transactions/:id/approve (student approves)
+- POST /api/transactions/:id/reject (student rejects)
+
+AUTHENTICATION:
+- Uses express-session
+- req.user contains logged-in user data
+- Middleware: requireAuth checks if user logged in
+
+═══════════════════════════════════════════════════════════════
+
+🤖 AI FEATURES TO ADD:
+
+1️⃣ AI SPENDING INSIGHTS (Student Dashboard)
+
+LOCATION: Student dashboard page after wallet balance
+
+FUNCTIONALITY:
+- "Analyze My Spending" button
+- When clicked, fetches last 30 days transactions
+- Sends to Claude API with prompt asking for:
+  * Total spent and daily average
+  * Spending by vendor (breakdown)
+  * Trend (up/down vs previous 30 days)
+  * Spending patterns (peak days/times)
+  * Prediction: when balance will hit zero
+  * 3 actionable money-saving tips
+- Display insights in beautiful card with sections
+- Show loading state while analyzing
+- Cache results for 24 hours
+
+UI DESIGN:
+- Card with gradient background
+- Icons for each insight section
+- Smooth animations
+- Mobile responsive
+
+─────────────────────────────────────────────────────────────
+
+2️⃣ AI CHATBOT (Floating - All Pages)
+
+LOCATION: Floating chat button bottom-right on all pages
+
+FUNCTIONALITY:
+- Click button → opens chat window (slide up animation)
+- User types natural language questions
+- AI understands intent and queries database
+- Responds with data + explanation
+- Maintains conversation history (session only)
+- Different capabilities per role:
+  
+  STUDENT can ask:
+  - "How much did I spend this week?"
+  - "Show my transactions at coffee shop"
+  - "What's my biggest expense?"
+  - "Help me save money"
+  
+  VENDOR can ask:
+  - "How many sales today?"
+  - "Who are my top customers?"
+  - "What's my best-selling item?"
+  - "Show my peak hours"
+  
+  ADMIN can ask:
+  - "Show suspicious transactions"
+  - "What's total transaction volume today?"
+  - "Which vendors have most rejections?"
+  - "Show all pending transactions"
+
+BACKEND LOGIC:
+- Endpoint receives: user message + conversation history
+- Sends to Claude with system prompt explaining database schema
+- Claude responds with: SQL query to run + explanation
+- Backend executes query safely (parameterized)
+- Returns results + AI explanation to frontend
+
+UI DESIGN:
+- Chat bubble icon (when closed)
+- Sliding chat window (when open)
+- Message bubbles (user vs AI)
+- Typing indicator while AI thinking
+- Close button
+- Mobile friendly
+
+─────────────────────────────────────────────────────────────
+
+3️⃣ AI FRAUD DETECTION (Admin Dashboard)
+
+LOCATION: New "Security Alerts" section in admin dashboard
+
+FUNCTIONALITY:
+- Background job runs every 5 minutes
+- Analyzes all transactions for patterns:
+  
+  DETECTIONS:
+  a) Rapid Fire: Same student, 3+ transactions < 2 minutes
+  b) Unusual Amount: Transaction >3x vendor's average
+  c) High Rejections: Vendor has >50% rejection rate (24h)
+  d) Night Activity: Transactions between 11 PM - 5 AM
+  e) Spending Spike: Student spends >2x daily average
+  
+- Each alert has severity: 🟢 Low | 🟡 Medium | 🔴 High
+- Store alerts in new database table
+- Admin sees alert list with:
+  * Alert type
+  * User involved (student/vendor)
+  * Details (amounts, counts, etc)
+  * Timestamp
+  * "Investigate" button
+- Click investigate → shows full details + AI explanation
+
+AI INTEGRATION:
+- When alert triggered, Claude explains WHY it's suspicious
+- Suggests actions admin should take
+- Provides context from historical data
+
+UI DESIGN:
+- Alert cards with color-coded severity
+- Filter by severity/type
+- Clear "All Clear ✓" state when no alerts
+- Real-time updates (polling every 30s)
+
+DATABASE:
+Create new table:
+```typescript
+export const fraudAlerts = pgTable("fraud_alerts", {
+  id: serial("id").primaryKey(),
+  alertType: text("alert_type").notNull(),
+  severity: text("severity").notNull(), // 'low' | 'medium' | 'high'
+  userId: integer("user_id").references(() => users.id),
+  details: jsonb("details").notNull(),
+  aiExplanation: text("ai_explanation"),
+  status: text("status").default("active").notNull(), // 'active' | 'dismissed'
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+```
+
+─────────────────────────────────────────────────────────────
+
+4️⃣ SMART RECOMMENDATIONS (Vendor Dashboard)
+
+LOCATION: New section in vendor dashboard below sales form
+
+FUNCTIONALITY:
+- Auto-generates daily (can refresh manually)
+- Analyzes vendor's transaction data:
+  
+  METRICS:
+  - Peak Hours: Hourly breakdown of sales
+  - Best Days: Day-of-week sales comparison
+  - Top Products: Most frequently sold items
+  - Top Customers: Students spending most (top 5)
+  - Average Sale: Mean transaction amount
+  - Growth Trend: This week vs last week
+  
+- Claude AI generates 3 business recommendations based on data
+- Shows visual charts (using recharts):
+  * Bar chart: Sales by hour
+  * Line chart: Sales trend over time
+  * Pie chart: Product distribution
+
+AI PROMPT:
+Send metrics to Claude with prompt:
+"You are a business consultant. Based on this vendor's sales data, 
+provide 3 specific, actionable recommendations to increase revenue. 
+Consider peak hours, popular products, customer behavior, and trends."
+
+UI DESIGN:
+- Dashboard-style layout
+- Charts side by side (responsive grid)
+- AI recommendations in highlight boxes
+- "Refresh Insights" button
+- Last updated timestamp
+
+═══════════════════════════════════════════════════════════════
+
+📦 DELIVERABLES NEEDED:
+
+Please provide complete code for:
+
+1. BACKEND:
+   ✅ server/services/ai-service.ts
+      - Claude API client setup
+      - Function: analyzeSpending(userId)
+      - Function: processChatMessage(userId, message, history)
+      - Function: detectFraud()
+      - Function: generateVendorRecommendations(vendorId)
+      - Error handling for API failures
+   
+   ✅ server/routes-ai.ts (new file)
+      - POST /api/ai/analyze-spending
+      - POST /api/ai/chat
+      - GET /api/ai/fraud-alerts
+      - POST /api/ai/fraud-alerts/:id/dismiss
+      - GET /api/ai/vendor-recommendations
+   
+   ✅ server/jobs/fraud-detection.ts
+      - Background job using node-cron
+      - Runs every 5 minutes
+      - Stores alerts in database
+   
+   ✅ Database migration
+      - Add fraudAlerts table
+      - Add spending_analysis_cache table (optional)
+
+2. FRONTEND:
+   ✅ client/src/components/AIInsights.tsx
+      - Card component for spending insights
+      - Loading skeleton
+      - Error state
+      - Expandable sections
+   
+   ✅ client/src/components/AIChatbot.tsx
+      - Floating chat button
+      - Chat window with messages
+      - Input field with send button
+      - Typing indicator
+      - Auto-scroll to latest message
+   
+   ✅ client/src/components/FraudAlerts.tsx
+      - Alert list component
+      - Severity badges
+      - Filter controls
+      - Alert detail modal
+   
+   ✅ client/src/components/VendorRecommendations.tsx
+      - Metrics dashboard
+      - Charts using recharts
+      - AI recommendations display
+      - Refresh button
+   
+   ✅ client/src/lib/ai-api.ts
+      - API call functions for all AI endpoints
+      - TypeScript types/interfaces
+
+3. INTEGRATION:
+   ✅ Where to import components in existing pages
+   ✅ Environment variables to add
+   ✅ npm packages to install
+   ✅ Database migration commands
+
+4. SETUP GUIDE:
+   ✅ Step-by-step instructions
+   ✅ Testing each feature
+   ✅ Common issues & fixes
+
+═══════════════════════════════════════════════════════════════
+
+⚙️ TECHNICAL REQUIREMENTS:
+
+✅ Use Claude API (Anthropic):
+   - Model: claude-sonnet-4-20250514
+   - Proper error handling
+   - Rate limiting awareness
+   - Cost optimization (cache where possible)
+
+✅ Code Quality:
+   - TypeScript with proper types
+   - Production-ready error handling
+   - Input validation and sanitization
+   - SQL injection prevention (use parameterized queries)
+   - Proper async/await patterns
+
+✅ UI/UX:
+   - Tailwind CSS for styling
+   - Framer Motion for animations (already installed)
+   - Loading states for all async operations
+   - Error messages user-friendly
+   - Mobile responsive (mobile-first)
+   - Accessible (ARIA labels where needed)
+
+✅ Performance:
+   - Cache AI responses where appropriate
+   - Debounce chatbot input
+   - Pagination for large datasets
+   - Optimize database queries (use indexes)
+
+✅ Security:
+   - Validate user has permission for requested data
+   - Sanitize all inputs
+   - Don't expose sensitive data to AI
+   - Rate limit AI endpoints
+
+═══════════════════════════════════════════════════════════════
+
+🎯 OUTPUT FORMAT:
+
+Please structure your response as:
+
+## STEP 1: INSTALL PACKAGES
+[List all npm install commands]
+
+## STEP 2: ENVIRONMENT SETUP
+[.env variables to add]
+
+## STEP 3: DATABASE MIGRATION
+[SQL or Drizzle migration code]
+
+## STEP 4: BACKEND CODE
+
+### File: server/services/ai-service.ts
+```typescript
+[Complete code]
+```
+
+### File: server/routes-ai.ts
+```typescript
+[Complete code]
+```
+
+### File: server/jobs/fraud-detection.ts
+```typescript
+[Complete code]
+```
+
+### File: server/index.ts (additions)
+```typescript
+[Code to add to existing file]
+```
+
+## STEP 5: FRONTEND CODE
+
+### File: client/src/lib/ai-api.ts
+```typescript
+[Complete code]
+```
+
+### File: client/src/components/AIInsights.tsx
+```typescript
+[Complete code]
+```
+
+### File: client/src/components/AIChatbot.tsx
+```typescript
+[Complete code]
+```
+
+### File: client/src/components/FraudAlerts.tsx
+```typescript
+[Complete code]
+```
+
+### File: client/src/components/VendorRecommendations.tsx
+```typescript
+[Complete code]
+```
+
+## STEP 6: INTEGRATION
+
+### Modify: client/src/pages/StudentDashboard.tsx
+```typescript
+[What to import and where to add <AIInsights />]
+```
+
+### Modify: client/src/App.tsx
+```typescript
+[Where to add <AIChatbot /> so it appears on all pages]
+```
+
+### Modify: client/src/pages/AdminDashboard.tsx
+```typescript
+[Where to add <FraudAlerts />]
+```
+
+### Modify: client/src/pages/VendorDashboard.tsx
+```typescript
+[Where to add <VendorRecommendations />]
+```
+
+## STEP 7: TESTING GUIDE
+[How to test each feature]
+
+## STEP 8: TROUBLESHOOTING
+[Common issues and solutions]
+
+═══════════════════════════════════════════════════════════════
+
+START NOW: Please provide all the code following this structure. 
+Make it copy-paste ready. Include comments explaining key parts.
